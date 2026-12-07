@@ -91,7 +91,7 @@ window.STATIC_SITE = true;
   }
   function partView(p, u) {
     if (!p) return null;
-    const v = { partNo: p.partNo, description: p.description, unit: p.unit, listPrice: p.listPrice, availability: p.stock > 0 ? 'in_stock' : 'on_order', leadDays: p.stock > 0 ? 2 : p.leadDays };
+    const v = { partNo: p.partNo, description: p.description, image: p.image || null, unit: p.unit, listPrice: p.listPrice, availability: p.stock > 0 ? 'in_stock' : 'on_order', leadDays: p.stock > 0 ? 2 : p.leadDays };
     if (u.role === 'customer') { const c = custOf(u); v.yourPrice = r2(p.listPrice * (1 - (c?.discount || 0) / 100)); v.discount = c?.discount || 0; }
     else Object.assign(v, { cost: p.cost, stock: p.stock, minStock: p.minStock, location: p.location, supplier: p.supplier, leadDaysSupplier: p.leadDays, marginPct: p.listPrice ? r2((p.listPrice - p.cost) / p.listPrice * 100) : 0 });
     return v;
@@ -188,6 +188,13 @@ window.STATIC_SITE = true;
       const prev = db.parts[pn] || { unit: 'pcs' };
       db.parts[pn] = { ...prev, partNo: pn, description: String(b.description || prev.description || ''), cost: r2(+b.cost || 0), listPrice: r2(+b.listPrice || 0), stock: Math.floor(+b.stock || 0), minStock: Math.floor(+b.minStock || 0), location: String(b.location || ''), supplier: String(b.supplier || ''), leadDays: Math.floor(+b.leadDays || 0) };
       save(); return db.parts[pn];
+    }
+    if ((m = p.match(/^\/api\/admin\/parts\/([\w.-]+)\/image$/)) && M === 'POST') {
+      need(u, 'admin'); const pt = db.parts[m[1]]; if (!pt) throw err(404, 'Unknown part');
+      if (b.image === null || b.image === '') delete pt.image;
+      else if (typeof b.image !== 'string' || b.image.length > 600000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(b.image)) throw err(400, 'Picture must be a JPEG/PNG/WebP under ~400 KB');
+      else pt.image = b.image;
+      save(); return { ok: true };
     }
     if (p === '/api/admin/parts/import') throw err(400, 'CSV import is available in the full (server) version.');
     if (p === '/api/admin/customers' && M === 'GET') { need(u, 'admin', 'sales', 'accounting'); return db.customers; }

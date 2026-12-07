@@ -80,6 +80,7 @@ function route() {
     orders: () => viewOrders(q.get('status')), order: () => viewOrder(parts[1]), warehouse: () => viewOrders('accepted,picking', 'Warehouse — orders to pick and ship'),
     accounting: viewAccounting, admin: () => viewAdmin(parts[1]), account: viewAccount,
   };
+  $('#view').classList.toggle('wide', !R[parts[0]] || parts[0] === 'catalog');
   (R[parts[0]] || R.catalog)().catch(e => { $('#view').innerHTML = `<div class="card err">${esc(e.message)}</div>`; });
 }
 
@@ -102,21 +103,26 @@ async function viewCatalog(asmId, pos, sheetIdx) {
   sheetIdx = Math.min(sheetIdx, Math.max(0, sheets.length - 1));
   const parents = (a.usedIn || []).map(p => `<a href="#/catalog/${p.id}">${esc(p.title)}</a> ›`).join(' ');
   SEL_POS = null;
-  $('#view').innerHTML = `<div class="viewer">
+  $('#view').innerHTML = `<div class="viewer" id="viewer">
+    <div class="gutter outer" data-g="left" title="Drag to resize · double-click to reset"></div>
     <aside class="tree"><h4>Structure</h4>${tree}</aside>
+    <div class="gutter" data-g="tree" title="Drag to resize · double-click to reset"></div>
     <section class="right">
       <div class="crumb"><span class="muted">${esc(m?.name)} › ${parents}</span><h2>${esc(a.title)}</h2><span class="muted">(${a.number})</span>
         ${sheets.length > 1 ? `<span class="sheets">${sheets.map((s, i) => `<a href="#/catalog/${a.id}?sheet=${i}" class="${i === sheetIdx ? 'active' : ''}">Sheet ${i + 1}</a>`).join('')}</span>` : ''}
         <span style="flex:1"></span><span class="muted small">Parts book p. ${(a.pages || []).join(', ')}</span><button class="btn sm noprint" data-act="print">🖨 Print</button></div>
       <div class="draw" id="draw"></div>
-      <div class="split"></div>
-      <div class="bom"><table><thead><tr><th>Pos.</th><th>Type</th><th>Part no.</th><th>Description</th><th class="num">Qty</th>
-        ${staff ? '<th class="num">Cost</th><th class="num">List price</th><th class="num">Stock</th><th>Location</th>' : '<th class="num">Your price</th>'}<th>Availability</th><th></th></tr></thead>
-        <tbody>${a.items.map(i => `<tr data-pos="${i.pos}" class="${i.subAssembly ? 'asmrow' : ''}"><td><b>${i.pos}</b></td><td>${i.subAssembly ? `<a class="badge b-asm" href="#/catalog/${i.subAssembly.id}" title="Open assembly drawing and parts list">📂 Assembly ›</a>` : '<span class="badge b-part">⚙ Part</span>'}</td><td><a href="#" data-act="part" data-pn="${i.partNo}">${i.partNo}</a></td>
+    </section>
+    <div class="gutter" data-g="bom" title="Drag to resize · double-click to reset"></div>
+    <section class="bompanel"><div class="bomhead">Parts list <span class="muted small">(${a.items.length} lines)</span></div>
+      <div class="bom"><table class="rcols">${bomHead(staff)}
+        <tbody>${a.items.map(i => `<tr data-pos="${i.pos}" class="${i.subAssembly ? 'asmrow' : ''}"><td><b>${i.pos}</b></td><td>${i.subAssembly ? `<a class="badge b-asm" href="#/catalog/${i.subAssembly.id}" title="Open assembly drawing and parts list">📂 Assembly ›</a>` : '<span class="badge b-part">⚙ Part</span>'}</td><td>${thumb(i)}</td><td><a href="#" data-act="part" data-pn="${i.partNo}">${i.partNo}</a></td>
           <td>${i.subAssembly ? `<a href="#/catalog/${i.subAssembly.id}">📂 ${esc(i.part.description)} ›</a>` : esc(i.part.description)}</td><td class="num">${i.qty}</td>
           ${staff ? `<td class="num">${money(i.part.cost)}</td><td class="num">${money(i.part.listPrice)}</td><td class="num">${i.part.stock}</td><td>${esc(i.part.location)}</td>` : `<td class="num">${money(i.part.yourPrice)}</td>`}
           <td>${avail(i.part)}</td><td class="num">${buy ? `<button class="btn sm pri" data-act="add" data-pn="${i.partNo}">🛒 Add</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    </section></div>`;
+    </section>
+    <div class="gutter outer" data-g="right" title="Drag to resize · double-click to reset"></div></div>`;
+  initGutters($('#viewer')); initColResize($('.bom table'));
   const asmPos = new Set(a.items.filter(i => i.subAssembly).map(i => i.pos));
   if (sheets[sheetIdx]) drawSheet($('#draw'), sheets[sheetIdx], { asmPos, onPick: p => { const it = a.items.find(i => i.pos === p && i.subAssembly); selectPos(p, true); if (it) setTimeout(() => location.hash = '#/catalog/' + it.subAssembly.id, 350); } });
   else $('#draw').innerHTML = '<p class="muted" style="padding:20px">No drawing for this assembly yet.</p>';
@@ -136,6 +142,65 @@ function selectPos(pos, scroll) {
 function highlight(pos) { $$('#draw .hs').forEach(el => el.classList.toggle('on', +el.dataset.pos === pos)); }
 
 /* ---- Drawing sheet (exported from the parts book / CAD) with clickable balloons ---- */
+/* resizable columns (Structure | Drawing | Parts list), widths remembered in localStorage */
+const LAYOUT_KEY = 'sp-layout-v1', LAYOUT_DEF = { tree: 280, bom: 560, left: 0, right: 0 };
+function initGutters(v) {
+  if (!v) return;
+  let L; try { L = { ...LAYOUT_DEF, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') }; } catch { L = { ...LAYOUT_DEF }; }
+  const apply = () => { v.style.setProperty('--tw', L.tree + 'px'); v.style.setProperty('--bw', L.bom + 'px'); v.style.marginLeft = L.left + 'px'; v.style.marginRight = L.right + 'px'; };
+  const save = () => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(L)); } catch {} };
+  apply();
+  v.querySelectorAll('.gutter').forEach(g => {
+    g.addEventListener('pointerdown', e => {
+      e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag'); document.body.classList.add('resizing');
+      const move = ev => {
+        const r = v.getBoundingClientRect(), minDraw = 320, host = v.parentElement.getBoundingClientRect(), pad = 16;
+        const room = w => w - L.tree - L.bom - 40 >= minDraw;  // keep the drawing at least minDraw wide
+        if (g.dataset.g === 'left') { const m = Math.max(0, Math.round(ev.clientX - host.left - pad)); if (m <= L.left || room(r.right - host.left - pad - m)) L.left = m; }
+        else if (g.dataset.g === 'right') { const m = Math.max(0, Math.round(host.right - pad - ev.clientX)); if (m <= L.right || room(host.right - pad - m - r.left)) L.right = m; }
+        else if (g.dataset.g === 'tree') L.tree = Math.round(Math.max(150, Math.min(ev.clientX - r.left, r.width - L.bom - minDraw)));
+        else L.bom = Math.round(Math.max(260, Math.min(r.right - ev.clientX, r.width - L.tree - minDraw)));
+        apply();
+      };
+      const up = () => { g.removeEventListener('pointermove', move); g.classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', up, { once: true }); g.addEventListener('pointercancel', up, { once: true });
+    });
+    g.addEventListener('dblclick', () => { L[g.dataset.g] = LAYOUT_DEF[g.dataset.g]; apply(); save(); });
+  });
+}
+
+/* parts-list columns: [key, label, default width, numeric] — widths resizable and remembered */
+const COLS_KEY = 'sp-cols-v1';
+function bomCols(staff) {
+  return [['pos', 'Pos.', 52], ['type', 'Type', 100], ['pic', 'Picture', 74], ['pn', 'Part no.', 112], ['desc', 'Description', 240], ['qty', 'Qty', 52, 1],
+    ...(staff ? [['cost', 'Cost', 105, 1], ['list', 'List price', 110, 1], ['stock', 'Stock', 64, 1], ['loc', 'Location', 86]] : [['price', 'Your price', 110, 1]]),
+    ['avail', 'Availability', 130], ['add', '', 86]];
+}
+function bomHead(staff) {
+  let W = {}; try { W = JSON.parse(localStorage.getItem(COLS_KEY) || '{}'); } catch {}
+  const cols = bomCols(staff);
+  return `<colgroup>${cols.map(([k, , w]) => `<col data-col="${k}" style="width:${W[k] || w}px">`).join('')}</colgroup>
+    <thead><tr>${cols.map(([k, l, , n]) => `<th class="${n ? 'num' : ''}">${l}<span class="colrs" data-col="${k}" title="Drag to resize column · double-click to reset"></span></th>`).join('')}</tr></thead>`;
+}
+function initColResize(t) {
+  if (!t) return;
+  const fit = () => { t.style.width = [...t.querySelectorAll('col')].reduce((s, c) => s + parseFloat(c.style.width), 0) + 'px'; };
+  const save = () => { let W = {}; try { W = JSON.parse(localStorage.getItem(COLS_KEY) || '{}'); } catch {}
+    t.querySelectorAll('col').forEach(c => W[c.dataset.col] = parseFloat(c.style.width)); try { localStorage.setItem(COLS_KEY, JSON.stringify(W)); } catch {} };
+  fit();
+  t.querySelectorAll('.colrs').forEach(h => {
+    const col = t.querySelector(`col[data-col="${h.dataset.col}"]`);
+    h.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); h.classList.add('drag'); document.body.classList.add('resizing');
+      const x0 = e.clientX, w0 = parseFloat(col.style.width);
+      const move = ev => { col.style.width = Math.max(36, Math.round(w0 + ev.clientX - x0)) + 'px'; fit(); };
+      const up = () => { h.removeEventListener('pointermove', move); h.classList.remove('drag'); document.body.classList.remove('resizing'); save(); };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up, { once: true }); h.addEventListener('pointercancel', up, { once: true });
+    });
+    h.addEventListener('dblclick', e => { e.stopPropagation(); const d = bomCols(true).concat(bomCols(false)).find(c => c[0] === h.dataset.col); col.style.width = d[2] + 'px'; fit(); save(); });
+  });
+}
+
 function drawSheet(host, sheet, { onPick, editMode, asmPos = new Set() } = {}) {
   const W = 1000, H = Math.round(1000 * sheet.h / sheet.w);
   const img = sheet.rotate === 90
@@ -166,9 +231,32 @@ function drawSheet(host, sheet, { onPick, editMode, asmPos = new Set() } = {}) {
 }
 
 /* ---------------- Part details (modal) ---------------- */
+/* ---------------- Part pictures ---------------- */
+function thumb(i) {
+  const p = i.part || {}, admin = ME?.role === 'admin';
+  if (p.image) return `<img class="thumb" src="${p.image}" alt="" data-act="part" data-pn="${esc(i.partNo)}" title="Click for details">`;
+  return `<span class="thumb ph${admin ? ' up' : ''}" ${admin ? `data-act="picup" data-pn="${esc(i.partNo)}" title="Upload picture"` : 'title="No picture yet"'}>${i.subAssembly ? '📂' : '⚙'}${admin ? '<b>+</b>' : ''}</span>`;
+}
+function pickPicture(pn, after) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const img = await createImageBitmap(f), s = Math.min(1, 600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      await api(`/api/admin/parts/${encodeURIComponent(pn)}/image`, { body: { image: c.toDataURL('image/jpeg', 0.85) } });
+      toast('Picture saved'); after ? after() : route();
+    } catch (er) { toast(er.message || 'Could not read the picture'); }
+  };
+  inp.click();
+}
+
 async function showPart(pn) {
-  const p = await api('/api/parts/' + pn);
+  const p = await api('/api/parts/' + pn), admin = ME?.role === 'admin';
   modal(`<div class="mh">${esc(p.partNo)} — ${esc(p.description)}</div><div class="mb">
+    <div class="partpic">${p.image ? `<img src="${p.image}" alt="">` : '<div class="ph">⚙<div class="muted small">No picture yet</div></div>'}
+      ${admin ? `<div class="noprint"><button type="button" class="btn sm" data-act="picup" data-pn="${esc(p.partNo)}" data-reopen="1">📷 ${p.image ? 'Replace' : 'Upload'} picture</button>${p.image ? ` <button type="button" class="btn sm" data-act="picdel" data-pn="${esc(p.partNo)}">Remove</button>` : ''}</div>` : ''}</div>
     <div class="grid3">
       <div><div class="muted small">${isStaff() ? 'List price' : 'Your price'}</div><b>${money(isStaff() ? p.listPrice : p.yourPrice)}</b>${!isStaff() && p.discount ? `<div class="muted small">List ${money(p.listPrice)} · −${p.discount}%</div>` : ''}</div>
       <div><div class="muted small">Availability</div>${avail(p)}</div>
@@ -438,6 +526,8 @@ document.addEventListener('click', e => {
     const a = b.dataset.act;
     if (a === 'add') { e.preventDefault(); addToCart(b.dataset.pn); }
     if (a === 'part') { e.preventDefault(); showPart(b.dataset.pn); }
+    if (a === 'picup') { e.preventDefault(); const pn = b.dataset.pn, reopen = b.dataset.reopen; pickPicture(pn, () => { route(); if (reopen) showPart(pn); }); }
+    if (a === 'picdel' && confirm('Remove this picture?')) { const pn = b.dataset.pn; api(`/api/admin/parts/${encodeURIComponent(pn)}/image`, { body: { image: null } }).then(() => { toast('Picture removed'); route(); showPart(pn); }).catch(er => toast(er.message)); }
     if (a === 'close') $('#modal').close();
     if (a === 'print') window.print();
     if (a === 'expcsv') api('/api/accounting/export.csv').then(t => download('invoices.csv', t)).catch(er => toast(er.message));
