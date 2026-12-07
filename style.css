@@ -40,14 +40,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f5f9fe}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase}.kpi .v{font-size:22px;font-weight:700;margin-top:4px}
 /* catalogue: exploded-view viewer */
-.viewer{display:grid;grid-template-columns:var(--tw,280px) 10px minmax(320px,1fr) 10px var(--bw,560px);gap:0;height:calc(100vh - 90px)}
-.gutter{cursor:col-resize;position:relative;touch-action:none}
-.gutter::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;border-radius:2px;background:transparent;transition:background .15s}
-.gutter:hover::after,.gutter.drag::after{background:var(--pri)}
-body.resizing{cursor:col-resize;user-select:none}body.resizing .draw svg{pointer-events:none}
-.bompanel{display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.bomhead{padding:10px 14px;border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
-.bompanel .bom{flex:1}
+.viewer{display:grid;grid-template-columns:300px 1fr;gap:14px;height:calc(100vh - 90px)}
 .tree{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:auto;padding:8px 0}
 .tree h4{margin:6px 14px;font-size:11px;color:var(--muted);text-transform:uppercase}
 .tree details summary{padding:7px 14px;cursor:pointer;font-weight:600;list-style:none}
@@ -55,7 +48,7 @@ body.resizing{cursor:col-resize;user-select:none}body.resizing .draw svg{pointer
 .tree a{display:block;padding:5px 14px 5px 30px;color:var(--ink);font-size:13px}.tree a:hover{background:#f3f7fb}
 .tree a.active{background:var(--pri2);color:var(--pri);font-weight:600;border-left:3px solid var(--pri)}
 .tree .mine{color:var(--ok);font-size:11px;font-weight:600}
-.right{display:grid;grid-template-rows:auto 1fr;gap:0;min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.right{display:grid;grid-template-rows:auto 1.15fr auto 1fr;gap:0;min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .crumb{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .crumb h2{margin:0;font-size:17px}
 .draw{position:relative;overflow:hidden;background:#fbfcfd;min-height:200px}
@@ -91,7 +84,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .mh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:16px}.mb{padding:18px}.mf{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
 #toast{position:fixed;bottom:18px;right:18px;background:#0d2a47;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:50}#toast.show{opacity:1}
 .tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}.tabs a{padding:8px 14px;color:var(--muted);border-bottom:2px solid transparent}.tabs a.active{color:var(--pri);border-color:var(--pri);font-weight:600}
-@media(max-width:900px){.viewer{grid-template-columns:1fr!important;height:auto}.gutter{display:none}.tree{max-height:240px}.right{grid-template-rows:auto 380px}.bompanel{margin-top:10px}.grid2,.grid3,.form{grid-template-columns:1fr}}
+@media(max-width:900px){.viewer{grid-template-columns:1fr;height:auto}.tree{max-height:240px}.right{grid-template-rows:auto 380px auto auto}.grid2,.grid3,.form{grid-template-columns:1fr}}
 @media print{header,.noprint,.btn{display:none!important}main{padding:0}.card{border:0}}
 
 /* hotspots on real drawings */
@@ -116,4 +109,3 @@ tr.sel.asmrow td{background:#dcfce7}
 
 /* published version badge (injected by tools/build-static.js) */
 #ver{position:fixed;right:8px;bottom:6px;z-index:200;font-size:11px;color:#64748b;background:rgba(255,255,255,.85);padding:2px 8px;border-radius:10px;border:1px solid #e2e8f0;pointer-events:auto}
-.bompanel td:nth-child(4){min-width:180px}.bompanel td:nth-child(3){white-space:nowrap}
